@@ -30,7 +30,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { employees, departments } from '@/data/mockData';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
 import { Employee, EmploymentStatus } from '@/types/hris';
 import { cn } from '@/lib/utils';
 
@@ -48,6 +49,16 @@ export default function Employees() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
 
+  const { data: employees = [], isLoading: isLoadingEmployees } = useQuery({
+    queryKey: ['employees'],
+    queryFn: api.getEmployees
+  });
+
+  const { data: departments = [] } = useQuery({
+    queryKey: ['departments'],
+    queryFn: api.getDepartments
+  });
+
   const filteredEmployees = employees.filter((emp) => {
     const matchesSearch = 
       emp.firstName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -60,6 +71,10 @@ export default function Employees() {
 
     return matchesSearch && matchesDepartment && matchesStatus;
   });
+
+  if (isLoadingEmployees) {
+    return <MainLayout title="Employees" subtitle="Loading employees..."><div className="flex items-center justify-center p-12">Loading...</div></MainLayout>;
+  }
 
   return (
     <MainLayout 
