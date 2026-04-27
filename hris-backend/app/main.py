@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload, selectinload
 from typing import List
 
 from . import models, schemas
@@ -51,13 +52,27 @@ async def delete_department(dept_id: str, db: AsyncSession = Depends(get_db)):
 # --- EMPLOYEES ---
 @app.get("/api/employees", response_model=List[schemas.EmployeeResponse])
 async def read_employees(db: AsyncSession = Depends(get_db)):
-    # Using joinedload for relationships is more efficient in real life, but simple select works for dummy data size
-    result = await db.execute(select(models.Employee))
-    return result.scalars().all()
+    # Using selectinload for relationships to avoid lazy-loading errors in async mode
+    result = await db.execute(
+        select(models.Employee).options(
+            selectinload(models.Employee.department),
+            selectinload(models.Employee.position).selectinload(models.Position.department)
+        )
+    )
+    employees = result.scalars().all()
+    # Explicitly convert to Pydantic models while the session is still open
+    return [schemas.EmployeeResponse.model_validate(e) for e in employees]
 
 @app.get("/api/employees/{employee_id}", response_model=schemas.EmployeeResponse)
 async def read_employee(employee_id: str, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(models.Employee).where(models.Employee.id == employee_id))
+    result = await db.execute(
+        select(models.Employee)
+        .where(models.Employee.id == employee_id)
+        .options(
+            selectinload(models.Employee.department),
+            selectinload(models.Employee.position).selectinload(models.Position.department)
+        )
+    )
     employee = result.scalars().first()
     if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -80,19 +95,37 @@ async def delete_employee(employee_id: str, db: AsyncSession = Depends(get_db)):
 # --- ATTENDANCE ---
 @app.get("/api/attendance", response_model=List[schemas.AttendanceResponse])
 async def read_attendances(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(models.Attendance))
+    result = await db.execute(
+        select(models.Attendance).options(
+            joinedload(models.Attendance.employee).joinedload(models.Employee.department),
+            joinedload(models.Attendance.employee).joinedload(models.Employee.position).joinedload(models.Position.department)
+        )
+    )
     return result.scalars().all()
 
 # --- LEAVE REQUESTS ---
 @app.get("/api/leave", response_model=List[schemas.LeaveRequestResponse])
 async def read_leave_requests(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(models.LeaveRequest))
+    result = await db.execute(
+        select(models.LeaveRequest).options(
+            joinedload(models.LeaveRequest.employee).joinedload(models.Employee.department),
+            joinedload(models.LeaveRequest.employee).joinedload(models.Employee.position).joinedload(models.Position.department),
+            joinedload(models.LeaveRequest.leave_type)
+        )
+    )
     return result.scalars().all()
 
 # --- APPROVALS ---
 @app.get("/api/approvals", response_model=List[schemas.ApprovalRequestResponse])
 async def read_approvals(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(models.ApprovalRequest))
+    result = await db.execute(
+        select(models.ApprovalRequest).options(
+            joinedload(models.ApprovalRequest.requester).joinedload(models.Employee.department),
+            joinedload(models.ApprovalRequest.requester).joinedload(models.Employee.position).joinedload(models.Position.department),
+            joinedload(models.ApprovalRequest.approver).joinedload(models.Employee.department),
+            joinedload(models.ApprovalRequest.approver).joinedload(models.Employee.position).joinedload(models.Position.department)
+        )
+    )
     return result.scalars().all()
 
 # --- DASHBOARD STATS ---

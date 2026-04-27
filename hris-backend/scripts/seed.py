@@ -5,14 +5,26 @@ import sys
 # Add the parent directory to the path so we can import app modules
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import engine, Base, AsyncSessionLocal
 from app.models import Department, Position, Employee, LeaveType
 
 async def seed_data():
     async with engine.begin() as conn:
+        print("Dropping existing tables...")
+        # Handle circular dependencies by dropping with CASCADE
+        await conn.execute(text("DROP TABLE IF EXISTS audit_logs CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS approval_requests CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS leave_balances CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS leave_requests CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS leave_types CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS attendances CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS employees CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS positions CASCADE"))
+        await conn.execute(text("DROP TABLE IF EXISTS departments CASCADE"))
+        
         print("Creating tables...")
-        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
 
     async with AsyncSessionLocal() as session:
